@@ -49,3 +49,5 @@ audio{width:100%;margin:12px 0}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:9px 14px 9px 0;border-bottom:1.5px solid var(--linea)}
 .codigo{font:700 24px ui-monospace,monospace;user-select:all}
+@media(hover:none){#arrastra{display:none}}#arrastra{margin:8px 0 0}.encima #elegir{background:var(--sol);color:#12130f}
+.boton.opcion{display:block;text-align:left;padding:18px;text-decoration:none}.opcion b{display:block;font-size:21px}.opcion span{font-weight:500;font-size:15px}

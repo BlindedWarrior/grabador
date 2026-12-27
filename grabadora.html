@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src blob:; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'"><title>Sube tu grabación</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#ffd60a"><link rel="icon" href="icono.png"><link rel="apple-touch-icon" href="icono.png"><link rel="stylesheet" href="estilo.css"></head><body>
+<header><div><strong>Grabador DroneHawk</strong></div></header>
+<main>
+<h1>Sube tus grabaciones</h1>
+<p><b>Sirven:</b> ambientes, tráfico, viento, animales, aviones, helicópteros, motores y drones, tal como salieron de la grabadora.</p>
+<p><b>No subas:</b> diálogos, música, efectos comprados ni audios que sean de una productora o de un cliente.</p>
+<div id="soltar"><button class="principal" id="elegir">Elegir archivos</button><p class="nota" id="arrastra">También puedes arrastrar aquí archivos o carpetas. WAV, MP3 o M4A.</p><button id="elegir-carpeta">Elegir una carpeta entera</button></div>
+<input type="file" id="archivos" accept=".wav,.mp3,.m4a,audio/*" multiple hidden><input type="file" id="carpeta" webkitdirectory hidden>
+<form id="f" novalidate hidden>
+  <p class="nota" id="elegidos"></p>
+  <label for="nombre">Tu nombre</label><input id="nombre" maxlength="60" autocomplete="given-name">
+  <label for="equipo">Grabadora y micrófono</label><input id="equipo" maxlength="80" placeholder="Zoom H4n Pro, micrófonos internos">
+  <fieldset id="q-dron"><legend>¿Se oye un dron?</legend><div class="opciones">
+    <label><input type="radio" name="contenido" value="fondo"><span>En ninguno</span></label><label><input type="radio" name="contenido" value="dron"><span>En todos</span></label><label><input type="radio" name="contenido" value="mezcla"><span>En algunos, o no sé</span></label></div></fieldset>
+  <div id="bloque-dron" hidden><label for="dron">¿Qué dron es?</label><input id="dron" maxlength="80" placeholder="DJI Air 2S, FPV de 5 pulgadas">
+  <label for="distancia">¿A qué distancia, en metros? (opcional)</label><input id="distancia" maxlength="40" placeholder="10, 20 y 40"></div>
+  <fieldset id="q-sitio"><legend>¿Dónde se grabaron?</legend><div class="opciones" id="sitios"></div></fieldset>
+  <label for="notas">¿Algo que debamos saber? (opcional)</label><input id="notas" maxlength="300" placeholder="Viento fuerte, un avión al minuto 2">
+  <label class="marca" id="q-voces"><input type="checkbox" id="voces"><span>No tienen diálogos ni conversaciones que se entiendan.</span></label>
+  <label class="marca" id="q-acepto"><input type="checkbox" id="acepto"><span>Tengo los derechos de estos audios: los grabé yo y no pertenecen a una productora, a un cliente ni a nadie más. Acepto que DroneHawk los use para entrenar y vender su detector de drones.</span></label>
+  <button class="principal" id="enviar">Enviar</button><button type="button" id="cancelar">Cancelar</button>
+</form>
+<div id="bloque-lista" hidden><h2>Tus grabaciones</h2><p class="nota" id="red" role="status"></p><ul class="lista" id="lista"></ul></div>
+<p class="nota"><br>Se envía una copia en MP3 con el nombre original. Tus archivos no se tocan: guárdalos, podemos pedirte alguno. Si se corta, abre esta página y elige lo mismo otra vez: no se repite lo que ya salió.</p>
+</main><div id="aviso" role="alert" hidden></div>
+<script src="envio.js"></script><script src="grabadora.js"></script></body></html>

@@ -4,6 +4,7 @@ const PARTE = 256 * 1024, ENVIO = 16, CABECERA = 44, VERSION_ACUERDO = "2026-12-
 const SONIDOS = ["Tráfico", "Personas lejos", "Pájaros o insectos", "Agua", "Lluvia", "Avión", "Helicóptero", "Motor o maquinaria", "Aire acondicionado", "Música"];
 const MOVIL = "movil" in document.documentElement.dataset; // versión para iPhone: sin servidor, comparte a Drive
 const AMIGO = "amigo" in document.documentElement.dataset; // página de un botón para quien graba sus propios drones
+const DIRECTO = AMIGO && typeof Envio === "object" && !!Envio.codigo; // el enlace trae a dónde enviar: no hace falta compartir a mano
 const mem = { leer(k) { try { return localStorage.getItem(k); } catch { return null; } }, poner(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } } };
 
 // ---------- pantallas
@@ -129,7 +130,7 @@ async function actualizarEstados() {
 // ---------- lista
 const ESTADOS = { revisar: "Falta escucharla", pendiente: "Por enviar", error: "No se pudo enviar", recibida: "Enviada", aprobada: "Aprobada", rechazada: "Rechazada", lista: "Lista para Drive", compartida: "Compartida" };
 if (MOVIL) Object.assign(ESTADOS, { pendiente: "Convirtiendo", error: "No se pudo convertir" });
-if (AMIGO) Object.assign(ESTADOS, { lista: "Falta enviarla", compartida: "Enviada" });
+if (AMIGO) Object.assign(ESTADOS, { lista: DIRECTO ? "Por enviar" : "Falta enviarla", compartida: "Enviada" });
 function el(t, props = {}, ...hijos) { const e = Object.assign(document.createElement(t), props); e.append(...hijos); return e; }
 let vezPintar = 0;
 async function pintar() {
@@ -139,14 +140,14 @@ async function pintar() {
     const boton = (t, f, c = "") => el("button", { className: "chico " + c, textContent: t, onclick: f });
     const li = el("li", {}, el("div", { className: "fila" },
       el("span", { textContent: `${AMIGO ? "Dron " + g.datos.dron : `${g.datos.contenido === "dron" ? "Dron" : "Ambiente"}, ${g.datos.sitio.toLowerCase()}`}${g.segundos ? ", " + mmss(g.segundos) : ""}` }),
-      el("span", { className: "estado " + ({ aprobada: "ok", recibida: "ok", compartida: "ok", rechazada: "mal", error: "mal" }[g.estado] || ""), textContent: ESTADOS[g.estado] })),
+      el("span", { className: "estado " + ({ aprobada: "ok", recibida: "ok", compartida: "ok", rechazada: "mal", error: "mal" }[g.estado] || ""), textContent: mandando && g.estado === "lista" ? "Enviando" : ESTADOS[g.estado] })),
       el("div", { className: "nota", textContent: new Date(g.creada).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) + (g.datos.lugar ? " · " + g.datos.lugar : "") }));
     if (g.error || g.nota) li.append(el("div", { className: "nota", textContent: g.error || g.nota }));
     if (progreso[g.id] !== undefined) li.append(el("progress", { id: "p-" + g.id, max: 1, value: progreso[g.id], ariaLabel: "Envío" }));
     const a = el("div", { className: "acciones" });
     if (g.estado === "revisar") a.append(boton("Escuchar y enviar", () => revisar(g)));
     if (g.estado === "error") a.append(boton("Reintentar", async () => { g.estado = "pendiente"; delete g.error; await guardar(g); await pintar(); enviarPendientes(); }));
-    if (["lista", "compartida"].includes(g.estado)) {
+    if (["lista", "compartida"].includes(g.estado) && !g.directo && !(DIRECTO && g.estado === "lista")) {
       const b = boton(g.estado === "lista" ? (AMIGO ? "Enviar" : "Guardar en Drive") : AMIGO ? "Enviar otra vez" : "Compartir otra vez", () => compartir(g), g.estado === "lista" ? "principal" : "");
       // el iPhone exige compartir en el mismo toque: los archivos tienen que estar ya en memoria
       if (!listos.has(g.id)) { b.disabled = true; cargarMp3(g).then(() => b.disabled = false, () => avisar("No se pudo abrir el MP3.")); }
@@ -154,7 +155,7 @@ async function pintar() {
       if (g.estado === "compartida") li.append(el("div", { className: "nota", textContent: AMIGO ? "Confirma que llegó antes de borrarla de aquí." : "Comprueba en Drive que llegó antes de borrarla de aquí." }));
     }
     if (!AMIGO && ["revisar", "pendiente", "error", ...(MOVIL ? ["lista", "compartida"] : [])].includes(g.estado)) a.append(boton(MOVIL ? "Original" : "Guardar copia", () => copia(g)));
-    if (["pendiente", "error", "lista", "compartida"].includes(g.estado) && progreso[g.id] === undefined) a.append(boton(MOVIL ? "Borrar del teléfono" : "Descartar", () => descartar(g), "rojo"));
+    if (["pendiente", "error", "lista", "compartida"].includes(g.estado) && !(mandando && g.estado === "lista") && progreso[g.id] === undefined) a.append(boton(MOVIL ? "Borrar del teléfono" : "Descartar", () => descartar(g), "rojo"));
     if (g.estado === "recibida") a.append(boton("Retirar", () => retirar(g), "rojo"));
     if (["aprobada", "rechazada"].includes(g.estado)) a.append(boton("Quitar de la lista", async () => { await borrar(g.id); pintar(); }));
     li.append(a); return li;
@@ -191,6 +192,27 @@ async function prepararPendientes() {
       delete progreso[g.id]; await guardar(g); await pintar();
     }
   } finally { preparando = false; }
+  if (DIRECTO) enviarDirecto();
+}
+let mandando = false, otroEnvio = false;
+async function enviarDirecto() {
+  if (mandando) { otroEnvio = true; return; }
+  mandando = true; clearTimeout(reintento); $("a-red").textContent = "";
+  try {
+    await conCandado("envio-directo", async () => {
+      do {
+        otroEnvio = false;
+        for (const g of (await todas()).filter(g => g.estado === "lista")) {
+          await pintar(); const ps = await partes(g.id + "/mp3");
+          try { for (g.enviadas ??= 0; g.enviadas < ps.length; g.enviadas++, await guardar(g)) await Envio.mandar(g.id, g.enviadas + 1, g.mp3[g.enviadas], g.datos.equipo, ps[g.enviadas].b); g.estado = "compartida"; g.directo = true; }
+          catch (e) { if (!e.definitivo) throw e; g.estado = "error"; g.error = e.motivo; }
+          if (!await obtener(g.id)) continue; // la borraron mientras se enviaba
+          await guardar(g); if (g.directo) { await borrarPartes(g.id); await borrarPartes(g.id + "/mp3"); listos.delete(g.id); }
+        }
+      } while (otroEnvio);
+    });
+  } catch (e) { $("a-red").textContent = e.motivo || "No se pudo enviar todavía."; reintento = setTimeout(enviarDirecto, e.message === "lleno" ? 36e5 : 30000); }
+  finally { mandando = false; await pintar(); }
 }
 async function preparar(g) {
   const w = new Worker("mp3.js"), pedir = (m, t) => new Promise((ok, mal) => { w.onmessage = ({ data: d }) => d.error ? mal(new Error("No se pudo convertir a MP3.")) : ok(d); w.onerror = () => mal(new Error("No se pudo convertir a MP3.")); w.postMessage(m, t); });
@@ -470,7 +492,7 @@ $("b-enviar").onclick = async () => {
 };
 if (AMIGO) {
   const f = $("f-amigo"), previo = JSON.parse(mem.leer("amigo") || "{}");
-  $("a-lista").append($("lista")); $("b-parar").textContent = "Terminar";
+  $("a-lista").append($("lista")); $("a-final").hidden = DIRECTO; $("b-parar").textContent = "Terminar";
   $("a-nombre").value = previo.nombre || ""; $("a-detalle").value = previo.detalle || ""; if (previo.tamano) f.tamano.value = previo.tamano; if (previo.palas) f.palas.value = previo.palas;
   $("a-siguiente").onclick = () => { if (sesion?.activa) guiar(sesion.t, true); };
   $("a-marca").hidden = previo.permiso?.startsWith(VERSION_ACUERDO); $("a-acepto").checked = $("a-marca").hidden;

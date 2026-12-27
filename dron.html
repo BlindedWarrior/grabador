@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es" data-movil data-amigo><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src blob:; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src blob:; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Graba tu dron</title>
 <meta name="robots" content="noindex"><meta name="theme-color" content="#ffd60a">
@@ -43,7 +43,7 @@
     <li>Espera <b>30 segundos</b> sin encender el dron.</li>
     <li>Despega y quédate quieto a unos <b>10 m</b> del teléfono, 30 segundos.</li>
     <li>Quieto a unos <b>20 m</b>, otros 30 segundos.</li>
-    <li>Vuela libre 1 minuto o más. Aterriza, toca "Terminar" y "Enviar".</li></ol>
+    <li>Vuela libre 1 minuto o más. Aterriza y toca "Terminar"<span id="a-final"> y "Enviar"</span>.</li></ol>
   <p class="nota">Son unos 3 minutos por dron. Se detiene sola a los 5. Si no te sale exacto, sirve igual.</p>
   <form id="f-amigo" novalidate>
     <label for="a-nombre">Tu nombre</label><input id="a-nombre" autocomplete="given-name" maxlength="60">
@@ -59,7 +59,7 @@
     <button class="principal" id="a-grabar">Grabar</button>
   </form>
   <p class="nota"><br>Vuela donde esté permitido y lejos de la gente. Si usas gafas, necesitas a alguien al lado que vea el dron. Pon el modo avión, no cierres la app y eviten hablar cerca.</p>
-  <h2>Tus grabaciones</h2><div id="a-lista"></div>
+  <h2>Tus grabaciones</h2><p class="nota" id="a-red" role="status"></p><div id="a-lista"></div>
 </section>
 
 <section id="v-inicio" hidden>
@@ -82,7 +82,7 @@
   <h2>Mis grabaciones</h2>
   <p class="nota" id="red"></p>
   <ul class="lista" id="lista"></ul>
-  <p data-solo-movil class="nota"><br>Todo queda en este teléfono hasta que lo compartas. La app no envía nada por su cuenta. Versión 3.</p>
+  <p data-solo-movil class="nota"><br>Todo queda en este teléfono hasta que lo compartas. La app no envía nada por su cuenta. Versión 4.</p>
   <p data-servidor><br><button class="chico" id="b-salir">Cambiar de código</button></p>
 </section>
 
@@ -139,4 +139,4 @@
 
 <section id="v-confirmar" hidden><h1 id="c-texto"></h1><button class="rojo" id="c-si"></button><button id="c-no">No, volver</button></section>
 </main><div id="aviso" role="alert" hidden></div>
-<script src="app.js"></script></body></html>
+<script src="envio.js"></script><script src="app.js"></script></body></html>

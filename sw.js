@@ -1,7 +1,7 @@
 // Guarda la app en el teléfono para que abra sin señal. Los datos (/api) nunca se guardan aquí.
-const CACHE = "grabador-v5";
+const CACHE = "grabador-v6";
 const BASE = new URL("./", self.location).pathname;
-const APP = ["", "dron.html", "app.js", "captura.js", "mp3.js", "lame.js", "estilo.css", "app.webmanifest", "icono.png"].map(x => BASE + x);
+const APP = ["", "dron.html", "colabora.html", "colabora.js", "grabadora.html", "grabadora.js", "envio.js", "app.js", "captura.js", "mp3.js", "lame.js", "estilo.css", "app.webmanifest", "icono.png"].map(x => BASE + x);
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("grabador-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
