@@ -11,7 +11,9 @@ const mem = { leer(k) { try { return localStorage.getItem(k); } catch { return n
 addEventListener("error", e => avisar("Error: " + (e.message || "desconocido")));
 addEventListener("unhandledrejection", e => avisar("Error: " + (e.reason?.message || e.reason || "desconocido")));
 let avisoT;
-function avisar(t) { $("aviso").textContent = t; $("aviso").hidden = false; clearTimeout(avisoT); avisoT = setTimeout(() => $("aviso").hidden = true, 6000); }
+function avisar(t) {
+  if (document.hidden) return document.addEventListener("visibilitychange", () => avisar(t), { once: true }); // con la pantalla apagada nadie lo vería
+  $("aviso").textContent = t; $("aviso").hidden = false; clearTimeout(avisoT); avisoT = setTimeout(() => $("aviso").hidden = true, 6000); }
 function ver(v) {
   if (AMIGO && (v === "inicio" || v === "datos")) v = "amigo";
   for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "v-" + v;
@@ -143,6 +145,7 @@ async function pintar() {
       el("span", { className: "estado " + ({ aprobada: "ok", recibida: "ok", compartida: "ok", rechazada: "mal", error: "mal" }[g.estado] || ""), textContent: mandando && g.estado === "lista" ? "Enviando" : ESTADOS[g.estado] })),
       el("div", { className: "nota", textContent: new Date(g.creada).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) + (g.datos.lugar ? " · " + g.datos.lugar : "") }));
     if (g.error || g.nota) li.append(el("div", { className: "nota", textContent: g.error || g.nota }));
+    if (AMIGO && g.datos.interrumpida) li.append(el("div", { className: "estado mal", textContent: `Se cortó a los ${mmss(g.segundos)}. ${g.datos.interrumpida} Lo grabado hasta ahí está guardado.` }));
     if (progreso[g.id] !== undefined) li.append(el("progress", { id: "p-" + g.id, max: 1, value: progreso[g.id], ariaLabel: "Envío" }));
     const a = el("div", { className: "acciones" });
     if (g.estado === "revisar") a.append(boton("Escuchar y enviar", () => revisar(g)));
@@ -351,7 +354,24 @@ const conCandadoFijo = (n, fn) => navigator.locks ? navigator.locks.request(n, f
 
 // ---------- grabación
 let sesion = null;
+// Mantiene la pantalla encendida: si se apaga, el teléfono corta el micrófono. El iPhone solo lo concede dentro de un toque
+// (después de la primera vez ya se puede volver a pedir), así que se pide lo primero de todo, antes del permiso del micrófono.
+const pantalla = {
+  quiere: false, candado: null, pidiendo: false,
+  async pedir() {
+    if (!this.quiere || this.pidiendo || document.hidden || (this.candado && !this.candado.released)) return;
+    this.pidiendo = true;
+    try { const c = await navigator.wakeLock.request("screen"); if (this.quiere) this.candado = c; else c.release().catch(() => { }); } catch { this.candado = null; } finally { this.pidiendo = false; }
+  },
+  encender() { this.quiere = true; return this.pedir(); },
+  soltar() { this.quiere = false; this.candado?.release().catch(() => { }); this.candado = null; },
+  get activa() { return !!this.candado && !this.candado.released; }
+};
 async function grabar(datos, meta) {
+  pantalla.encender();
+  try { await grabarYa(datos, meta); } finally { pantalla.soltar(); }
+}
+async function grabarYa(datos, meta) {
   let flujo, ctx;
   // el iPhone solo activa el audio dentro del toque: se pide antes de esperar el permiso del micrófono
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume().catch(() => { }); } catch { return avisar("Este navegador no puede grabar. Actualízalo y prueba otra vez."); }
@@ -375,18 +395,22 @@ async function grabar(datos, meta) {
     datos: { ...datos, ajustes: JSON.stringify({ eco: aj.echoCancellation, ruido: aj.noiseSuppression, ganancia: aj.autoGainControl, hz: aj.sampleRate, mic: pista.label }) } };
   const s = sesion = { activa: false, fin: false }, hz = ctx.sampleRate, total = meta * hz;
   let buf = new Int16Array(PARTE / 2), n = 0, np = 0, cola = Promise.resolve(), muestras = 0, recibidas = 0, pico = 0, suma = 0, t0 = 0, faltan = ESPERA, saturadas = 0;
-  let bloqueo = null;
-  const pedirBloqueo = async () => { try { bloqueo = await navigator.wakeLock?.request("screen"); } catch { } };
   const fuente = ctx.createMediaStreamSource(flujo), nodo = new AudioWorkletNode(ctx, "captura", { numberOfInputs: 1, numberOfOutputs: 1 });
   fuente.connect(nodo); nodo.connect(ctx.destination); // la salida es silencio; conectarla mantiene vivo el proceso
 
   $("reloj").textContent = ESPERA; $("t-grabando").textContent = "Deja el teléfono quieto y aléjate"; $("falta").textContent = "Empieza sola en unos segundos.";
-  $("b-parar").hidden = true; $("t-nivel").textContent = ""; $("t-mic").textContent = pista.label ? "Micrófono: " + pista.label : ""; ver("grabando"); pedirBloqueo();
+  $("b-parar").hidden = true; $("t-nivel").textContent = ""; $("t-mic").textContent = pista.label ? "Micrófono: " + pista.label : ""; ver("grabando");
+  const vigilar = () => {
+    pantalla.pedir(); $("t-pantalla").className = pantalla.activa ? "nota" : "estado mal";
+    $("t-pantalla").textContent = pantalla.activa ? "La pantalla queda encendida. No toques el botón lateral: si se apaga, el teléfono corta la grabación."
+      : "Este teléfono puede apagar la pantalla y cortar la grabación. Toca la pantalla de vez en cuando, o pon Bloqueo automático en Nunca (Ajustes, Pantalla y brillo).";
+  };
+  vigilar(); const vigia = setInterval(vigilar, 1000);
 
   await conCandadoFijo("grabando", () => new Promise(listo => {
     let cuenta;
-    const soltar = () => { nodo.port.onmessage = null; pista.onended = ctx.onstatechange = null; clearInterval(cuenta); document.removeEventListener("visibilitychange", oculta);
-      flujo.getTracks().forEach(t => t.stop()); ctx.close().catch(() => { }); bloqueo?.release().catch(() => { }); $("b-parar").onclick = $("b-cancelar").onclick = null; sesion = null; };
+    const soltar = () => { clearInterval(vigia); nodo.port.onmessage = null; pista.onended = ctx.onstatechange = null; clearInterval(cuenta); document.removeEventListener("visibilitychange", oculta);
+      flujo.getTracks().forEach(t => t.stop()); ctx.close().catch(() => { }); $("b-parar").onclick = $("b-cancelar").onclick = null; sesion = null; };
     const escribir = b => { const k = np++; cola = cola.then(() => guardarParte(g.id, k, b)); cola.catch(() => parar("El teléfono se quedó sin espacio.")); };
     async function parar(motivo) {
       if (s.fin) return; s.fin = true; soltar();
@@ -404,7 +428,7 @@ async function grabar(datos, meta) {
       await revisar(g); listo();
     }
     const cancelar = async motivo => { if (s.fin) return; s.fin = true; soltar(); try { await cola; } catch { } await borrar(g.id).catch(() => { }); await pintar(); ver("inicio"); if (typeof motivo === "string") avisar(motivo); listo(); };
-    function oculta() { if (document.hidden) { if (s.activa) parar("La app pasó a segundo plano y la grabación se detuvo."); else cancelar("Se canceló porque la app pasó a segundo plano."); } }
+    function oculta() { if (document.hidden) { if (s.activa) parar("Se apagó la pantalla o cambiaste de app, y el teléfono cortó el micrófono."); else cancelar("No empezó a grabar: se apagó la pantalla o cambiaste de app."); } }
 
     nodo.port.onmessage = ({ data: x }) => {
       if (s.fin) return;
@@ -480,7 +504,8 @@ async function revisar(g) {
   actual = g; await pintar(); ver("revisar");
   $("sin-voces").checked = false; $("b-enviar").disabled = true;
   $("resumen").textContent = `${g.datos.contenido === "dron" ? "Dron" : "Ambiente"}, ${g.datos.sitio.toLowerCase()}${g.segundos ? ", " + mmss(g.segundos) : ""}, ${(g.bytes / 1e6).toFixed(1)} MB`;
-  $("problema").textContent = g.problema || "";
+  $("t-revisar").textContent = g.datos.interrumpida ? `La grabación se cortó a los ${mmss(g.segundos)}` : "Escúchala antes de enviar";
+  $("problema").textContent = g.datos.interrumpida ? `${g.problema} Lo grabado hasta ahí está guardado. Si necesitas más, graba otra.` : g.problema || "";
   try { $("audio").src = URL.createObjectURL(await comoWav(g)); } catch { avisar("No se pudo abrir el audio."); }
 }
 $("audio").onloadedmetadata = () => { const s = $("audio").duration; if (actual?.archivo && !actual.segundos && isFinite(s)) { actual.segundos = s; guardar(actual); } };
