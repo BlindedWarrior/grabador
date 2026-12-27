@@ -1,8 +1,9 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const PARTE = 256 * 1024, ENVIO = 16, CABECERA = 44, VERSION_ACUERDO = "2026-12-27", ESPERA = 15;
+const PARTE = 256 * 1024, ENVIO = 16, CABECERA = 44, VERSION_ACUERDO = "2026-12-27", ESPERA = "amigo" in document.documentElement.dataset ? 5 : 15;
 const SONIDOS = ["Tráfico", "Personas lejos", "Pájaros o insectos", "Agua", "Lluvia", "Avión", "Helicóptero", "Motor o maquinaria", "Aire acondicionado", "Música"];
 const MOVIL = "movil" in document.documentElement.dataset; // versión para iPhone: sin servidor, comparte a Drive
+const AMIGO = "amigo" in document.documentElement.dataset; // página de un botón para quien graba sus propios drones
 const mem = { leer(k) { try { return localStorage.getItem(k); } catch { return null; } }, poner(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } } };
 
 // ---------- pantallas
@@ -11,6 +12,7 @@ addEventListener("unhandledrejection", e => avisar("Error: " + (e.reason?.messag
 let avisoT;
 function avisar(t) { $("aviso").textContent = t; $("aviso").hidden = false; clearTimeout(avisoT); avisoT = setTimeout(() => $("aviso").hidden = true, 6000); }
 function ver(v) {
+  if (AMIGO && (v === "inicio" || v === "datos")) v = "amigo";
   for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "v-" + v;
   scrollTo(0, 0);
   if (v !== "revisar") { $("audio").pause(); if ($("audio").src) { URL.revokeObjectURL($("audio").src); $("audio").removeAttribute("src"); $("audio").load(); } }
@@ -127,6 +129,7 @@ async function actualizarEstados() {
 // ---------- lista
 const ESTADOS = { revisar: "Falta escucharla", pendiente: "Por enviar", error: "No se pudo enviar", recibida: "Enviada", aprobada: "Aprobada", rechazada: "Rechazada", lista: "Lista para Drive", compartida: "Compartida" };
 if (MOVIL) Object.assign(ESTADOS, { pendiente: "Convirtiendo", error: "No se pudo convertir" });
+if (AMIGO) Object.assign(ESTADOS, { lista: "Falta enviarla", compartida: "Enviada" });
 function el(t, props = {}, ...hijos) { const e = Object.assign(document.createElement(t), props); e.append(...hijos); return e; }
 let vezPintar = 0;
 async function pintar() {
@@ -135,7 +138,7 @@ async function pintar() {
   $("lista").replaceChildren(...(gs.length ? gs.map(g => {
     const boton = (t, f, c = "") => el("button", { className: "chico " + c, textContent: t, onclick: f });
     const li = el("li", {}, el("div", { className: "fila" },
-      el("span", { textContent: `${g.datos.contenido === "dron" ? "Dron" : "Ambiente"}, ${g.datos.sitio.toLowerCase()}${g.segundos ? ", " + mmss(g.segundos) : ""}` }),
+      el("span", { textContent: `${AMIGO ? "Dron " + g.datos.dron : `${g.datos.contenido === "dron" ? "Dron" : "Ambiente"}, ${g.datos.sitio.toLowerCase()}`}${g.segundos ? ", " + mmss(g.segundos) : ""}` }),
       el("span", { className: "estado " + ({ aprobada: "ok", recibida: "ok", compartida: "ok", rechazada: "mal", error: "mal" }[g.estado] || ""), textContent: ESTADOS[g.estado] })),
       el("div", { className: "nota", textContent: new Date(g.creada).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) + (g.datos.lugar ? " · " + g.datos.lugar : "") }));
     if (g.error || g.nota) li.append(el("div", { className: "nota", textContent: g.error || g.nota }));
@@ -144,13 +147,13 @@ async function pintar() {
     if (g.estado === "revisar") a.append(boton("Escuchar y enviar", () => revisar(g)));
     if (g.estado === "error") a.append(boton("Reintentar", async () => { g.estado = "pendiente"; delete g.error; await guardar(g); await pintar(); enviarPendientes(); }));
     if (["lista", "compartida"].includes(g.estado)) {
-      const b = boton(g.estado === "lista" ? "Guardar en Drive" : "Compartir otra vez", () => compartir(g), g.estado === "lista" ? "principal" : "");
+      const b = boton(g.estado === "lista" ? (AMIGO ? "Enviar" : "Guardar en Drive") : AMIGO ? "Enviar otra vez" : "Compartir otra vez", () => compartir(g), g.estado === "lista" ? "principal" : "");
       // el iPhone exige compartir en el mismo toque: los archivos tienen que estar ya en memoria
       if (!listos.has(g.id)) { b.disabled = true; cargarMp3(g).then(() => b.disabled = false, () => avisar("No se pudo abrir el MP3.")); }
       a.append(b);
-      if (g.estado === "compartida") li.append(el("div", { className: "nota", textContent: "Comprueba en Drive que llegó antes de borrarla de aquí." }));
+      if (g.estado === "compartida") li.append(el("div", { className: "nota", textContent: AMIGO ? "Confirma que llegó antes de borrarla de aquí." : "Comprueba en Drive que llegó antes de borrarla de aquí." }));
     }
-    if (["revisar", "pendiente", "error", ...(MOVIL ? ["lista", "compartida"] : [])].includes(g.estado)) a.append(boton(MOVIL ? "Original" : "Guardar copia", () => copia(g)));
+    if (!AMIGO && ["revisar", "pendiente", "error", ...(MOVIL ? ["lista", "compartida"] : [])].includes(g.estado)) a.append(boton(MOVIL ? "Original" : "Guardar copia", () => copia(g)));
     if (["pendiente", "error", "lista", "compartida"].includes(g.estado) && progreso[g.id] === undefined) a.append(boton(MOVIL ? "Borrar del teléfono" : "Descartar", () => descartar(g), "rojo"));
     if (g.estado === "recibida") a.append(boton("Retirar", () => retirar(g), "rojo"));
     if (["aprobada", "rechazada"].includes(g.estado)) a.append(boton("Quitar de la lista", async () => { await borrar(g.id); pintar(); }));
@@ -210,7 +213,7 @@ async function preparar(g) {
     if (![32000, 44100, 48000].includes(hz)) throw new Error(`El micrófono graba a ${hz} Hz y no se puede pasar a MP3. Usa "Original".`);
     const largo = MIN_PARTE * 60 * hz, n = Math.max(1, Math.ceil(total / largo)), bloque = 10 * hz, f = new Date(g.datos.fecha || g.creada), dos = x => String(x).padStart(2, "0");
     const limpio = s => (s || "").normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 40);
-    const base = [`${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}`, dos(f.getHours()) + dos(f.getMinutes()), g.datos.contenido === "dron" ? "dron" : "ambiente", limpio(g.datos.lugar || g.datos.sitio), limpio(g.datos.equipo), g.id.slice(0, 4)].filter(Boolean).join("_");
+    const base = [`${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}`, dos(f.getHours()) + dos(f.getMinutes()), g.datos.contenido === "dron" ? "dron" : "ambiente", ...(AMIGO ? [limpio(g.datos.colaborador), limpio(g.datos.dron)] : [limpio(g.datos.lugar || g.datos.sitio), limpio(g.datos.equipo)]), g.id.slice(0, 4)].filter(Boolean).join("_");
     await borrarPartes(g.id + "/mp3"); g.mp3 = [];
     for (let k = 0; k < n; k++) {
       await pedir({ nuevo: hz });
@@ -276,10 +279,14 @@ $("b-gps").onclick = () => {
   // primero GPS; si no llega a tiempo, la ubicación aproximada
   navigator.geolocation.getCurrentPosition(bien, e => e.code === 1 ? mal(e) : navigator.geolocation.getCurrentPosition(bien, mal, { timeout: 15000, maximumAge: 300000 }), { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
 };
-function revisarFormulario() { // aviso propio: el del iPhone para estos botones casi no se ve
-  const f = $("f-datos"); document.querySelectorAll(".falta").forEach(x => x.remove());
-  const faltan = [[!f.contenido.value, f.contenido[0].closest("fieldset"), "Elige si hay un dron o no."], [!$("sitio").value, $("sitio"), "Elige el tipo de sitio."],
-    [!f.viento.value, f.viento[0].closest("fieldset"), "Elige cómo está el viento."], [!$("equipo").value.trim(), $("equipo"), "Escribe con qué equipo se graba."]].filter(x => x[0]);
+function revisarFormulario() {
+  const f = $("f-datos");
+  return marcarFaltas([[!f.contenido.value, f.contenido[0].closest("fieldset"), "Elige si hay un dron o no."], [!$("sitio").value, $("sitio"), "Elige el tipo de sitio."],
+    [!f.viento.value, f.viento[0].closest("fieldset"), "Elige cómo está el viento."], [!$("equipo").value.trim(), $("equipo"), "Escribe con qué equipo se graba."]]);
+}
+function marcarFaltas(lista) { // aviso propio: el del iPhone para estos botones casi no se ve
+  document.querySelectorAll(".falta").forEach(x => x.remove());
+  const faltan = lista.filter(x => x[0]);
   for (const [, e, t] of faltan) e.after(el("p", { className: "falta", textContent: t }));
   if (!faltan.length) return true;
   faltan[0][1].scrollIntoView({ block: "center" }); avisar(faltan.length > 1 ? `Faltan ${faltan.length} datos, marcados en rojo.` : faltan[0][2]);
@@ -392,12 +399,13 @@ async function grabar(datos, meta) {
       $("nivel").firstElementChild.style.transform = `scaleX(${Math.max(0, Math.min(1, (dbp + 70) / 70))})`; $("nivel").classList.toggle("alto", p >= 0.99);
       $("t-nivel").textContent = p >= 0.99 ? "Demasiado fuerte" : "Nivel del micrófono";
       if (!s.activa) return;
-      pico = Math.max(pico, p); muestras += usar;
+      pico = Math.max(pico, p); muestras += usar; s.t = muestras / hz;
       $("reloj").textContent = mmss(muestras / hz);
+      if (AMIGO) guiar(muestras / hz);
       if (muestras >= total) parar("");
     };
     cuenta = setInterval(async () => {
-      if (faltan === ESPERA - 5 && !recibidas) return cancelar("El micrófono no entrega sonido. Cierra la app del todo y vuelve a abrirla.");
+      if (faltan === Math.max(1, ESPERA - 5) && !recibidas) return cancelar("El micrófono no entrega sonido. Cierra la app del todo y vuelve a abrirla.");
       if (--faltan > 0) return void ($("reloj").textContent = faltan);
       clearInterval(cuenta);
       g.creada = Date.now(); g.datos.fecha = new Date().toISOString();
@@ -423,9 +431,30 @@ async function recuperar() { // si la app se cerró a mitad de una grabación, r
   });
 }
 
+// ---------- guía de vuelo (página de un botón)
+// Los pasos avanzan solos por tiempo, porque quien vuela no puede mirar el teléfono; quien lo tenga cerca puede adelantarlos.
+const PASOS = [["fondo", 30, "No enciendas el dron todavía"], ["despegue", 15, "Despega y acércate"], ["quieto a 10 m", 30, "Quieto a unos 10 m"], ["quieto a 20 m", 30, "Quieto a unos 20 m"], ["vuelo libre", Infinity, "Vuelo libre"]];
+let paso = 0, marcas = [];
+function guiar(t, toque) {
+  if (!marcas.length) { paso = 0; marcas = [{ paso: PASOS[0][0], desde: 0, marca: "auto" }]; }
+  const queda = marcas[paso].desde + PASOS[paso][1] - t;
+  if (paso < PASOS.length - 1 && (toque || queda <= 0)) {
+    marcas[paso].hasta = Math.round(t * 10) / 10; paso++; marcas.push({ paso: PASOS[paso][0], desde: marcas[paso - 1].hasta, marca: toque ? "toque" : "auto" });
+    return guiar(t);
+  }
+  $("t-grabando").textContent = PASOS[paso][2]; $("a-siguiente").hidden = $("a-sigue").hidden = paso === PASOS.length - 1;
+  $("a-sigue").textContent = paso < PASOS.length - 1 ? `Sigue en ${Math.ceil(queda)} s: ${PASOS[paso + 1][2].toLowerCase()}.` : "";
+}
+
 // ---------- revisar
 let actual = null;
 async function revisar(g) {
+  if (AMIGO) { // sin pasos de más: se convierte sola y queda el botón de enviar
+    if (marcas.length) { marcas.at(-1).hasta = Math.round(g.segundos * 10) / 10; g.datos.pasos = marcas; marcas = []; }
+    g.estado = "pendiente"; await guardar(g); await pintar(); ver("amigo"); $("a-lista").scrollIntoView();
+    if (g.problema) avisar(g.problema);
+    return void prepararPendientes();
+  }
   actual = g; await pintar(); ver("revisar");
   $("sin-voces").checked = false; $("b-enviar").disabled = true;
   $("resumen").textContent = `${g.datos.contenido === "dron" ? "Dron" : "Ambiente"}, ${g.datos.sitio.toLowerCase()}${g.segundos ? ", " + mmss(g.segundos) : ""}, ${(g.bytes / 1e6).toFixed(1)} MB`;
@@ -439,6 +468,28 @@ $("b-enviar").onclick = async () => {
   $("b-enviar").disabled = true; const g = actual;
   g.datos.sin_voces = true; g.estado = "pendiente"; delete g.problema; await guardar(g); await pintar(); ver("inicio"); enviarPendientes();
 };
+if (AMIGO) {
+  const f = $("f-amigo"), previo = JSON.parse(mem.leer("amigo") || "{}");
+  $("a-lista").append($("lista")); $("b-parar").textContent = "Terminar";
+  $("a-nombre").value = previo.nombre || ""; $("a-detalle").value = previo.detalle || ""; if (previo.tamano) f.tamano.value = previo.tamano; if (previo.palas) f.palas.value = previo.palas;
+  $("a-siguiente").onclick = () => { if (sesion?.activa) guiar(sesion.t, true); };
+  $("a-marca").hidden = previo.permiso?.startsWith(VERSION_ACUERDO); $("a-acepto").checked = $("a-marca").hidden;
+  f.onsubmit = async e => {
+    e.preventDefault(); if ($("a-grabar").disabled) return;
+    const nombre = $("a-nombre").value.trim(), tamano = f.tamano.value, palas = f.palas.value, detalle = $("a-detalle").value.trim();
+    if (!marcarFaltas([[!nombre, $("a-nombre"), "Escribe tu nombre."], [!tamano, $("a-tamano"), "Elige el tamaño del dron."], [!palas, $("a-palas"), "Elige cuántas palas, o \"No sé\"."], [!$("a-acepto").checked, $("a-marca"), "Falta marcar que aceptas."]])) return;
+    const previo = JSON.parse(mem.leer("amigo") || "{}");
+    const permiso = previo.nombre === nombre && previo.permiso?.startsWith(VERSION_ACUERDO) ? previo.permiso : `${VERSION_ACUERDO}, ${nombre} aceptó el uso comercial para entrenar el detector, ${new Date().toISOString()}`;
+    mem.poner("amigo", JSON.stringify({ nombre, tamano, palas, detalle, permiso })); $("a-marca").hidden = true;
+    marcas = []; $("a-siguiente").hidden = $("a-sigue").hidden = true; $("a-grabar").disabled = true; $("a-grabar").textContent = "Abriendo el micrófono...";
+    const u = navigator.userAgent, tel = /iPhone/.test(u) ? "iPhone" : /Android/.test(u) ? "Android" : "Equipo";
+    try {
+      await grabar({ contenido: "dron", sitio: "Otro", dron: "FPV " + tamano, palas, detalle, colaborador: nombre, equipo: `${tel} de ${nombre}`, consentimiento: permiso, origen: "telefono", navegador: u }, 300);
+    } catch (x) { avisar("No se pudo empezar: " + x.message); }
+    finally { $("a-grabar").disabled = false; $("a-grabar").textContent = "Grabar"; }
+  };
+  f.addEventListener("input", e => { const c = e.target.closest("fieldset, .marca") || e.target; if (c.nextElementSibling?.className === "falta") c.nextElementSibling.remove(); });
+}
 $("b-despues").onclick = () => ver("inicio");
 $("b-descartar").onclick = async () => { if (await descartar(actual)) ver("inicio"); };
 

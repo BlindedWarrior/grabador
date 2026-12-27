@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es" data-movil data-amigo><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src blob:; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Graba tu dron</title>
+<meta name="robots" content="noindex"><meta name="theme-color" content="#ffd60a">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Grabador">
+<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icono.png"><link rel="icon" href="icono.png">
+<link rel="stylesheet" href="estilo.css"></head><body>
+<header><div><strong>Grabador DroneHawk</strong><a href="/panel" id="ir-panel" hidden>Panel</a></div></header>
+<main>
+<noscript>Esta app necesita JavaScript.</noscript>
+
+<section id="v-entrar" hidden>
+  <h1>Entra con tu código</h1>
+  <p>Te lo da quien organiza las grabaciones.</p>
+  <form id="f-entrar"><label for="codigo">Código</label>
+  <input id="codigo" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKMN" required>
+  <button class="principal">Entrar</button></form>
+  <p class="nota" id="instalar" hidden><br>En iPhone, primero toca Compartir y luego "Agregar a pantalla de inicio". Abre la app desde ese ícono y entra ahí: así no se pierden las grabaciones pendientes.</p>
+</section>
+
+<section id="v-acuerdo" hidden>
+  <h1>Antes de grabar</h1>
+  <p>Tus grabaciones se usan para enseñar a un sistema a reconocer el sonido de drones.</p>
+  <ul>
+    <li>Se envían el audio, los datos que escribas, el tipo de teléfono o navegador y, solo si tú la agregas, la ubicación.</li>
+    <li>Los audios los escuchan las personas que administran DroneHawk. No se publican.</li>
+    <li>Graba solo desde lugares donde puedes estar. No entres a propiedad privada ni te acerques a pistas o vías.</li>
+    <li>No grabes conversaciones. Si se oye a alguien hablando, descarta la grabación.</li>
+    <li>Puedes retirar una grabación enviada mientras no haya sido aprobada. Después, pídeselo al administrador.</li>
+    <li>No envíes audios de internet ni la misma grabación dos veces. Solo cuentan para el bono las aprobadas.</li>
+    <li>El monto del bono y los derechos sobre el audio se acuerdan aparte, por escrito.</li>
+  </ul>
+  <label class="marca"><input type="checkbox" id="acepto"><span>Lo leí y acepto que mis grabaciones se usen para esto.</span></label>
+  <button class="principal" id="b-acepto" disabled>Continuar</button>
+</section>
+
+<section id="v-amigo" hidden>
+  <h1>Graba tu dron</h1>
+  <ol>
+    <li>Deja el teléfono en el suelo o en una base, al aire libre, y toca "Grabar".</li>
+    <li>Espera <b>30 segundos</b> sin encender el dron.</li>
+    <li>Despega y quédate quieto a unos <b>10 m</b> del teléfono, 30 segundos.</li>
+    <li>Quieto a unos <b>20 m</b>, otros 30 segundos.</li>
+    <li>Vuela libre 1 minuto o más. Aterriza, toca "Terminar" y "Enviar".</li></ol>
+  <p class="nota">Son unos 3 minutos por dron. Se detiene sola a los 5. Si no te sale exacto, sirve igual.</p>
+  <form id="f-amigo" novalidate>
+    <label for="a-nombre">Tu nombre</label><input id="a-nombre" autocomplete="given-name" maxlength="60">
+    <fieldset id="a-tamano"><legend>Tamaño del dron (hélice)</legend><div class="opciones">
+      <label><input type="radio" name="tamano" value="Whoop"><span>Whoop</span></label><label><input type="radio" name="tamano" value="3 pulgadas"><span>3"</span></label>
+      <label><input type="radio" name="tamano" value="5 pulgadas"><span>5"</span></label><label><input type="radio" name="tamano" value="7 pulgadas"><span>7"</span></label>
+      <label><input type="radio" name="tamano" value="Otro"><span>Otro</span></label></div></fieldset>
+    <fieldset id="a-palas"><legend>Palas de cada hélice</legend><div class="opciones">
+      <label><input type="radio" name="palas" value="2"><span>2</span></label><label><input type="radio" name="palas" value="3"><span>3</span></label>
+      <label><input type="radio" name="palas" value="4 o más"><span>4 o más</span></label><label><input type="radio" name="palas" value="no sabe"><span>No sé</span></label></div></fieldset>
+    <label for="a-detalle">Hélices, motores y batería (opcional)</label><input id="a-detalle" maxlength="200" placeholder="HQ 5x4.3x3, 2207 1950KV, 6S">
+    <label class="marca" id="a-marca"><input type="checkbox" id="a-acepto"><span>Acepto que DroneHawk use mis grabaciones para entrenar y vender su detector de drones.</span></label>
+    <button class="principal" id="a-grabar">Grabar</button>
+  </form>
+  <p class="nota"><br>Vuela donde esté permitido y lejos de la gente. Si usas gafas, necesitas a alguien al lado que vea el dron. Pon el modo avión, no cierres la app y eviten hablar cerca.</p>
+  <h2>Tus grabaciones</h2><div id="a-lista"></div>
+</section>
+
+<section id="v-inicio" hidden>
+  <h1 data-servidor>Hola, <span id="nombre"></span></h1><h1 data-solo-movil>Graba y guarda en Drive</h1>
+  <p class="nota" data-solo-movil id="instalar2" hidden>Primero toca Compartir y "Agregar a pantalla de inicio". Abre la app desde ese ícono: lo que grabes aquí, en Safari, no aparece allá.</p>
+  <button class="principal" data-solo-movil id="b-grabar2">Grabar</button>
+  <button class="principal" id="b-archivo">Subir una grabación</button>
+  <p class="nota"><br>WAV de una grabadora o de tu computador, o M4A de Notas de Voz del iPhone.</p>
+  <details><summary>Cómo pasarla del iPhone</summary><ol>
+    <li>Antes de grabar, en Ajustes, Notas de Voz, Calidad de audio, elige "Sin pérdida".</li>
+    <li>En Notas de Voz, comparte la grabación con "Guardar en Archivos", o al Mac con AirDrop.</li>
+    <li>Toca "Subir una grabación" y elígela.</li></ol></details>
+  <details><summary>Cómo pasarla de la Zoom H1essential</summary><ol>
+    <li>Conéctala al teléfono con un cable USB-C que transfiera datos. Si tu iPhone tiene puerto Lightning, necesitas el adaptador de Lightning a USB 3 para cámaras.</li>
+    <li>En la Zoom: MENU, USB, File Transfer, Mobile Device.</li>
+    <li>Toca "Subir una grabación" y busca la Zoom entre los archivos. No la desconectes hasta que se abra la pantalla para escucharla.</li>
+    <li>En un computador es igual, pero elige la opción de computador. También puedes sacar la microSD y usar un lector.</li></ol></details>
+  <button id="b-grabar" data-servidor>Grabar con este teléfono</button>
+  <input type="file" id="archivo" accept=".wav,.m4a,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a" hidden>
+  <h2>Mis grabaciones</h2>
+  <p class="nota" id="red"></p>
+  <ul class="lista" id="lista"></ul>
+  <p data-solo-movil class="nota"><br>Todo queda en este teléfono hasta que lo compartas. La app no envía nada por su cuenta. Versión 3.</p>
+  <p data-servidor><br><button class="chico" id="b-salir">Cambiar de código</button></p>
+</section>
+
+<section id="v-datos" hidden>
+  <h1 id="t-datos">¿Qué vas a grabar?</h1>
+  <p class="nota" id="n-archivo" hidden></p>
+  <form id="f-datos" novalidate>
+    <fieldset><legend>¿Hay un dron volando?</legend><div class="opciones">
+      <label><input type="radio" name="contenido" value="fondo" required><span>No, solo ambiente</span></label>
+      <label><input type="radio" name="contenido" value="dron"><span>Sí, hay dron</span></label></div></fieldset>
+    <div id="bloque-dron" hidden>
+      <label for="dron">Modelo del dron</label><input id="dron" placeholder="DJI Air 2S" maxlength="80">
+      <div class="dos"><div><label for="distancia_m">Distancia (m)</label><input id="distancia_m" inputmode="decimal" placeholder="50" maxlength="20"></div>
+      <div><label for="altura_m">Altura (m)</label><input id="altura_m" inputmode="decimal" placeholder="10" maxlength="20"></div></div>
+    </div>
+    <label for="sitio">Tipo de sitio</label>
+    <select id="sitio" required><option value="">Elige uno</option><option>Sendero o campo</option><option>Calle o ciudad</option><option>Carretera</option><option>Zona residencial</option><option>Obra</option><option>Cerca de un aeropuerto</option><option>Granja</option><option>Industria</option><option>Cerca de una prisión</option><option>Interior</option><option>Otro</option></select>
+    <label for="lugar">Lugar</label><input id="lugar" placeholder="Nombre del sendero, cruce o ciudad" maxlength="200">
+    <div class="acciones"><button type="button" class="chico" id="b-gps">Agregar mi ubicación</button></div><p class="nota" id="gps" role="status"></p>
+    <fieldset><legend>Viento</legend><div class="opciones">
+      <label><input type="radio" name="viento" value="nada" required><span>Nada</span></label><label><input type="radio" name="viento" value="suave"><span>Suave</span></label>
+      <label><input type="radio" name="viento" value="fuerte"><span>Fuerte</span></label></div></fieldset>
+    <fieldset><legend>¿Qué más se oye?</legend><div class="opciones" id="sonidos"></div></fieldset>
+    <label for="equipo">Equipo que graba</label><input id="equipo" required maxlength="80">
+    <p class="nota">Usa siempre el mismo nombre para el mismo equipo. Cada equipo debe grabar ambiente y también drones.</p>
+    <div id="bloque-mic" hidden><label for="mic">Micrófono</label><select id="mic"></select></div>
+    <div id="bloque-fecha" hidden><label for="fecha">¿Cuándo se grabó?</label><input type="datetime-local" id="fecha"></div>
+    <div id="bloque-duracion"><label for="duracion">Duración</label>
+    <select id="duracion"><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="300">5 minutos</option><option value="600" selected>10 minutos</option><option value="1200">20 minutos</option></select>
+    <p class="nota">Al tocar "Empezar" tienes 15 segundos para dejar el teléfono quieto y alejarte unos 10 m. Se detiene solo. Mantén la app abierta y activa el modo avión para que no entren llamadas.</p></div>
+    <label for="notas">Notas</label><textarea id="notas" maxlength="800"></textarea>
+    <button class="principal" id="b-seguir">Empezar</button><button type="button" data-inicio>Cancelar</button>
+  </form>
+</section>
+
+<section id="v-grabando" hidden>
+  <h1 id="t-grabando" role="status">Deja el teléfono quieto y aléjate</h1>
+  <div class="reloj" id="reloj" role="timer">15</div>
+  <p id="falta"></p>
+  <div class="nivel" id="nivel"><i></i></div><p class="nota" id="t-nivel"></p><p class="nota" id="t-mic"></p>
+  <p class="nota" id="a-sigue" hidden></p><button id="a-siguiente" hidden>Pasar al siguiente paso</button>
+  <button class="principal" id="b-parar">Terminar ahora</button><button class="rojo" id="b-cancelar">Descartar</button>
+</section>
+
+<section id="v-revisar" hidden>
+  <h1>Escúchala antes de enviar</h1>
+  <p id="resumen"></p><p class="estado mal" id="problema"></p>
+  <audio id="audio" controls preload="metadata"></audio>
+  <label class="marca"><input type="checkbox" id="sin-voces"><span>La escuché y no se oye ninguna conversación.</span></label>
+  <button class="principal" id="b-enviar" disabled>Enviar</button>
+  <button id="b-despues">Decidir después</button>
+  <button class="rojo" id="b-descartar">Descartar</button>
+</section>
+
+<section id="v-confirmar" hidden><h1 id="c-texto"></h1><button class="rojo" id="c-si"></button><button id="c-no">No, volver</button></section>
+</main><div id="aviso" role="alert" hidden></div>
+<script src="app.js"></script></body></html>
