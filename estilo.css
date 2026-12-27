@@ -15,7 +15,7 @@ h2{font-size:20px;margin:32px 0 10px}
 p{margin:0 0 14px}
 .nota{color:var(--suave);font-size:15px}
 label,legend{display:block;font-weight:650;margin:20px 0 6px;padding:0}
-fieldset{border:0;padding:0;margin:20px 0 0}details{margin:0 0 8px}summary{font-weight:650;min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline;text-underline-offset:3px}ol{padding-left:22px}li{margin-bottom:6px}a.boton{text-decoration:none;display:inline-flex;align-items:center}
+.falta{color:var(--rojo);font-weight:650;margin:6px 0 0}fieldset{border:0;padding:0;margin:20px 0 0}details{margin:0 0 8px}summary{font-weight:650;min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline;text-underline-offset:3px}ol{padding-left:22px}li{margin-bottom:6px}a.boton{text-decoration:none;display:inline-flex;align-items:center}
 input:not([type=checkbox],[type=radio]),select,textarea{width:100%;min-height:50px;font:inherit;color:inherit;background:var(--campo);border:1.5px solid var(--linea);border-radius:10px;padding:10px 12px}
 textarea{min-height:84px}
 :focus-visible{outline:3px solid light-dark(#0a58ff,#8ab4ff);outline-offset:2px}

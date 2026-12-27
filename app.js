@@ -6,6 +6,8 @@ const MOVIL = "movil" in document.documentElement.dataset; // versión para iPho
 const mem = { leer(k) { try { return localStorage.getItem(k); } catch { return null; } }, poner(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } } };
 
 // ---------- pantallas
+addEventListener("error", e => avisar("Error: " + (e.message || "desconocido")));
+addEventListener("unhandledrejection", e => avisar("Error: " + (e.reason?.message || e.reason || "desconocido")));
 let avisoT;
 function avisar(t) { $("aviso").textContent = t; $("aviso").hidden = false; clearTimeout(avisoT); avisoT = setTimeout(() => $("aviso").hidden = true, 6000); }
 function ver(v) {
@@ -245,7 +247,7 @@ function equipoLocal() {
 }
 const claveEquipo = f => !f ? "equipo" : /\.(m4a|mp4)$/i.test(f.name) ? "equipo-m4a" : "equipo-archivo";
 function formulario(f) {
-  archivo = f; ubicacion = null; $("f-datos").reset(); if (MOVIL) $("duracion").value = "300"; $("gps").textContent = ""; $("bloque-dron").hidden = true;
+  document.querySelectorAll(".falta").forEach(x => x.remove()); archivo = f; ubicacion = null; $("f-datos").reset(); if (MOVIL) $("duracion").value = "300"; $("gps").textContent = ""; $("bloque-dron").hidden = true;
   $("t-datos").textContent = f ? "¿Qué grabaste?" : "¿Qué vas a grabar?";
   $("n-archivo").hidden = !f; $("n-archivo").textContent = f ? `${f.name}, ${(f.size / 1e6).toFixed(0)} MB` : "";
   $("bloque-fecha").hidden = !f; $("bloque-duracion").hidden = !!f; $("b-seguir").textContent = f ? "Continuar" : "Empezar"; $("b-gps").hidden = !!f;
@@ -264,11 +266,26 @@ $("f-datos").onchange = () => { $("bloque-dron").hidden = $("f-datos").contenido
 $("b-gps").onclick = () => {
   if (!navigator.geolocation) return $("gps").textContent = "Este teléfono no da la ubicación. Escribe el lugar.";
   $("gps").textContent = "Buscando...";
-  navigator.geolocation.getCurrentPosition(p => {
+  const bien = p => {
     ubicacion = { lat: +p.coords.latitude.toFixed(5), lon: +p.coords.longitude.toFixed(5), precision_m: Math.round(p.coords.accuracy) };
     $("gps").textContent = `Agregada, con unos ${ubicacion.precision_m} m de margen.`;
-  }, () => $("gps").textContent = "No se pudo obtener. Escribe el lugar.", { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+  };
+  const mal = e => $("gps").textContent = e.code === 1
+    ? "El teléfono no dio permiso. Revisa Ajustes, Privacidad y seguridad, Localización: activa Localización y, en \"Sitios web de Safari\", elige \"Al usar la app\". Si sigue igual, escribe el lugar arriba."
+    : "No hubo señal para ubicarte. Prueba al aire libre o escribe el lugar arriba.";
+  // primero GPS; si no llega a tiempo, la ubicación aproximada
+  navigator.geolocation.getCurrentPosition(bien, e => e.code === 1 ? mal(e) : navigator.geolocation.getCurrentPosition(bien, mal, { timeout: 15000, maximumAge: 300000 }), { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
 };
+function revisarFormulario() { // aviso propio: el del iPhone para estos botones casi no se ve
+  const f = $("f-datos"); document.querySelectorAll(".falta").forEach(x => x.remove());
+  const faltan = [[!f.contenido.value, f.contenido[0].closest("fieldset"), "Elige si hay un dron o no."], [!$("sitio").value, $("sitio"), "Elige el tipo de sitio."],
+    [!f.viento.value, f.viento[0].closest("fieldset"), "Elige cómo está el viento."], [!$("equipo").value.trim(), $("equipo"), "Escribe con qué equipo se graba."]].filter(x => x[0]);
+  for (const [, e, t] of faltan) e.after(el("p", { className: "falta", textContent: t }));
+  if (!faltan.length) return true;
+  faltan[0][1].scrollIntoView({ block: "center" }); avisar(faltan.length > 1 ? `Faltan ${faltan.length} datos, marcados en rojo.` : faltan[0][2]);
+  return false;
+}
+$("f-datos").addEventListener("input", e => { const c = e.target.closest("fieldset") || e.target; if (c.nextElementSibling?.className === "falta") c.nextElementSibling.remove(); });
 function leerDatos() {
   const f = $("f-datos"), dron = f.contenido.value === "dron", d = {
     contenido: f.contenido.value, sitio: $("sitio").value, lugar: $("lugar").value.trim(), viento: f.viento.value,
@@ -283,11 +300,13 @@ function leerDatos() {
 $("f-datos").onsubmit = async e => {
   e.preventDefault();
   if ($("b-seguir").disabled) return;
-  const datos = leerDatos(), f = archivo;
-  if (!datos.equipo) return avisar("Escribe con qué equipo se graba.");
+  if (!revisarFormulario()) return;
+  const datos = leerDatos(), f = archivo, texto = $("b-seguir").textContent;
   mem.poner(claveEquipo(f), datos.equipo);
-  $("b-seguir").disabled = true;
-  try { f ? await importar(f, datos) : await grabar(datos, +$("duracion").value); } finally { $("b-seguir").disabled = false; }
+  $("b-seguir").disabled = true; if (!f) $("b-seguir").textContent = "Abriendo el micrófono...";
+  try { f ? await importar(f, datos) : await grabar(datos, +$("duracion").value); }
+  catch (x) { avisar("No se pudo empezar: " + x.message); }
+  finally { $("b-seguir").disabled = false; $("b-seguir").textContent = texto; }
 };
 async function importar(f, datos) {
   const id = crypto.randomUUID(), g = { id, creada: Date.now(), estado: "grabando", archivo: true, bytes: f.size, datos: { ...datos, archivo: f.name } };
@@ -305,20 +324,28 @@ const conCandadoFijo = (n, fn) => navigator.locks ? navigator.locks.request(n, f
 let sesion = null;
 async function grabar(datos, meta) {
   let flujo, ctx;
+  // el iPhone solo activa el audio dentro del toque: se pide antes de esperar el permiso del micrófono
+  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume().catch(() => { }); } catch { return avisar("Este navegador no puede grabar. Actualízalo y prueba otra vez."); }
+  if (!navigator.mediaDevices?.getUserMedia) { ctx.close(); return avisar("Aquí no se puede usar el micrófono. Abre la app en Safari o desde el ícono de inicio."); }
   try {
     // se piden apagados los filtros del teléfono; queda anotado qué respondió el equipo en "ajustes"
     flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...($("mic").value && !$("bloque-mic").hidden ? { deviceId: { exact: $("mic").value } } : {}) } });
-  } catch (e) { return avisar(e.name === "NotAllowedError" ? "Falta el permiso del micrófono. Actívalo en los ajustes del navegador." : "No se encontró un micrófono."); }
+  } catch (e) { ctx.close().catch(() => { }); return avisar(e.name === "NotAllowedError" ? "Falta el permiso del micrófono. En el iPhone: Ajustes, Apps, Safari, Micrófono, Permitir. Luego cierra la app y vuelve a abrirla." : `No se pudo abrir el micrófono (${e.name}).`); }
   const pista = flujo.getAudioTracks()[0], aj = pista.getSettings?.() || {};
   try {
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
-    await ctx.audioWorklet.addModule("captura.js"); await ctx.resume();
-  } catch { flujo.getTracks().forEach(t => t.stop()); return avisar("Este navegador no puede grabar. Actualízalo y prueba otra vez."); }
+    const activar = () => Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 2500))]).catch(() => { });
+    await ctx.audioWorklet.addModule("captura.js"); if (ctx.state !== "running") await activar();
+    // si aun así sigue dormido, hace falta otro toque
+    while (ctx.state !== "running") {
+      if (!await confirmar("Falta un toque para activar el micrófono.", "Activar y empezar")) { flujo.getTracks().forEach(t => t.stop()); ctx.close().catch(() => { }); return; }
+      await activar();
+    }
+  } catch { ctx.close().catch(() => { }); flujo.getTracks().forEach(t => t.stop()); return avisar("Este navegador no puede grabar. Actualízalo y prueba otra vez."); }
 
   const g = { id: crypto.randomUUID(), creada: Date.now(), estado: "grabando", hz: ctx.sampleRate, bytes: CABECERA,
     datos: { ...datos, ajustes: JSON.stringify({ eco: aj.echoCancellation, ruido: aj.noiseSuppression, ganancia: aj.autoGainControl, hz: aj.sampleRate, mic: pista.label }) } };
   const s = sesion = { activa: false, fin: false }, hz = ctx.sampleRate, total = meta * hz;
-  let buf = new Int16Array(PARTE / 2), n = 0, np = 0, cola = Promise.resolve(), muestras = 0, pico = 0, suma = 0, t0 = 0, faltan = ESPERA, saturadas = 0;
+  let buf = new Int16Array(PARTE / 2), n = 0, np = 0, cola = Promise.resolve(), muestras = 0, recibidas = 0, pico = 0, suma = 0, t0 = 0, faltan = ESPERA, saturadas = 0;
   let bloqueo = null;
   const pedirBloqueo = async () => { try { bloqueo = await navigator.wakeLock?.request("screen"); } catch { } };
   const fuente = ctx.createMediaStreamSource(flujo), nodo = new AudioWorkletNode(ctx, "captura", { numberOfInputs: 1, numberOfOutputs: 1 });
@@ -347,12 +374,12 @@ async function grabar(datos, meta) {
       await guardar(g).catch(() => { }); try { navigator.vibrate?.(400); } catch { }
       await revisar(g); listo();
     }
-    async function cancelar() { if (s.fin) return; s.fin = true; soltar(); try { await cola; } catch { } await borrar(g.id).catch(() => { }); await pintar(); ver("inicio"); listo(); }
-    function oculta() { if (document.hidden) { if (s.activa) parar("La app pasó a segundo plano y la grabación se detuvo."); else cancelar(); } }
+    const cancelar = async motivo => { if (s.fin) return; s.fin = true; soltar(); try { await cola; } catch { } await borrar(g.id).catch(() => { }); await pintar(); ver("inicio"); if (typeof motivo === "string") avisar(motivo); listo(); };
+    function oculta() { if (document.hidden) { if (s.activa) parar("La app pasó a segundo plano y la grabación se detuvo."); else cancelar("Se canceló porque la app pasó a segundo plano."); } }
 
     nodo.port.onmessage = ({ data: x }) => {
       if (s.fin) return;
-      let p = 0;
+      recibidas++; let p = 0;
       const usar = s.activa ? Math.min(x.length, total - muestras) : x.length;
       for (let i = 0; i < usar; i++) {
         const v = x[i], a = Math.abs(v); if (a > p) p = a;
@@ -370,6 +397,7 @@ async function grabar(datos, meta) {
       if (muestras >= total) parar("");
     };
     cuenta = setInterval(async () => {
+      if (faltan === ESPERA - 5 && !recibidas) return cancelar("El micrófono no entrega sonido. Cierra la app del todo y vuelve a abrirla.");
       if (--faltan > 0) return void ($("reloj").textContent = faltan);
       clearInterval(cuenta);
       g.creada = Date.now(); g.datos.fecha = new Date().toISOString();
@@ -378,8 +406,8 @@ async function grabar(datos, meta) {
       t0 = Date.now(); s.activa = true;
       $("t-grabando").textContent = "Grabando"; $("falta").textContent = `Se detiene sola a los ${mmss(meta)}.`; $("reloj").textContent = "0:00"; $("b-parar").hidden = false;
     }, 1000);
-    pista.onended = () => s.activa ? parar("Se perdió el micrófono.") : cancelar();
-    ctx.onstatechange = () => { if (ctx.state !== "running") s.activa ? parar("Una llamada u otra app interrumpió la grabación.") : cancelar(); };
+    pista.onended = () => s.activa ? parar("Se perdió el micrófono.") : cancelar("Se perdió el micrófono.");
+    ctx.onstatechange = () => { if (ctx.state !== "running") s.activa ? parar("Una llamada u otra app interrumpió la grabación.") : cancelar("Otra app o una llamada tomó el micrófono."); };
     document.addEventListener("visibilitychange", oculta);
     $("b-parar").onclick = () => parar(""); $("b-cancelar").onclick = cancelar;
   }));
